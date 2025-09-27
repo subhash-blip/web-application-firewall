@@ -1,0 +1,21 @@
+set -e
+echo "-> Ensure audit log exists and config enabled"
+sudo mkdir -p /etc/modsecurity 2>/dev/null || true
+if ! grep -q "SecAuditLog" /etc/modsecurity/modsecurity.conf 2>/dev/null; then
+  sudo bash -c 'cat >> /etc/modsecurity/modsecurity.conf <<EOF
+SecAuditEngine On
+SecAuditLogParts ABIJDEFHZ
+SecAuditLogType Serial
+SecAuditLog /var/log/modsec_audit.log
+EOF'
+fi
+sudo touch /var/log/modsec_audit.log
+sudo chown root:adm /var/log/modsec_audit.log || true
+sudo chmod 640 /var/log/modsec_audit.log || true
+sudo systemctl restart apache2
+echo "-> Sending test payload"
+curl -i -X POST -d "username=test' UNION SELECT 1,2,3--&password=pass" http://localhost/login.php || true
+echo -e "\n-> Last lines from apache2 error.log:"
+sudo tail -n 80 /var/log/apache2/error.log
+echo -e "\n-> Last lines from modsec audit log:"
+sudo tail -n 200 /var/log/modsec_audit.log || echo "no audit log"
